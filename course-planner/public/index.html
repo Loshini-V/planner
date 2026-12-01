@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Course Prerequisite Planner</title>
+<style>
+:root{
+  --paper:#f1f3ee; --card:#fbfcfa; --ink:#162033; --muted:#5b6679; --rule:#cbd3ca;
+  --teal:#0e6b63; --teal-tint:#d5e8e5; --moss:#3f7d3a; --moss-tint:#dcebd8;
+  --rust:#b5432a; --rust-tint:#f6ded8; --brass:#c99a2e;
+  --field:#fff;
+  --serif:Georgia,"Times New Roman",serif; --sans:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#11161f; --card:#18202d; --field:#0f1520; --ink:#e6ebf2; --muted:#9aa6b8; --rule:#2d3a4b;
+  --teal:#3cb5a8; --teal-tint:#12403c; --moss:#7dc576; --moss-tint:#1d3a1c;
+  --rust:#ec8a74; --rust-tint:#4a2219; --brass:#e0b04a;}}
+:root{color-scheme:light dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 var(--sans)}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
+
+header{padding:26px max(18px,calc((100% - 1240px)/2)) 18px;border-bottom:2px solid var(--ink)}
+header h1{font:700 clamp(26px,4vw,38px)/1.1 var(--serif);margin:0 0 6px;letter-spacing:-.01em}
+header p{margin:0;color:var(--muted);max-width:60ch}
+
+.layout{max-width:1240px;margin:0 auto;padding:22px 18px 40px;display:grid;grid-template-columns:330px 1fr;gap:26px;align-items:start}
+.rail{position:sticky;top:calc(14px + env(safe-area-inset-top,0px));display:grid;gap:18px}
+.panel{background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:16px}
+h2{font:700 20px/1.2 var(--serif);margin:0 0 10px}
+h3{font:700 15px/1.3 var(--sans);margin:0 0 6px}
+.hint{color:var(--muted);font-size:13px;margin:0 0 12px}
+
+label,legend{display:block;font-weight:600;font-size:13px;margin-bottom:4px;padding:0}
+input[type=text],input[type=number]{width:100%;border:1px solid #aab4a9;border-radius:4px;padding:8px 9px;background:var(--field)}
+.two{display:grid;grid-template-columns:1fr 84px;gap:8px}
+.stack>*+*{margin-top:10px}
+fieldset{border:0;padding:0;margin:0}
+.checks{max-height:132px;overflow:auto;border:1px solid #aab4a9;border-radius:4px;background:var(--field);padding:4px 8px}
+.checks label{display:flex;gap:8px;align-items:center;font-weight:400;font-size:14px;margin:0;padding:3px 0}
+.checks input{width:auto}
+.none{color:var(--muted);font-size:13px;padding:6px 0}
+
+button{border:1px solid var(--ink);border-radius:4px;background:var(--ink);color:var(--paper);font-weight:600;padding:8px 13px;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink)}
+button.small{padding:4px 9px;font-size:13px}
+button.warn{border-color:var(--rust);color:var(--rust);background:transparent}
+button:disabled{opacity:.5;cursor:not-allowed}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+
+.note{margin:10px 0 0;font-size:13px;color:var(--muted);max-width:80ch}
+.msg{margin-top:10px;padding:9px 11px;border-left:4px solid var(--teal);background:var(--teal-tint);font-size:14px;min-height:38px}
+.msg.err{border-color:var(--rust);background:var(--rust-tint)}
+.msg.ok{border-color:var(--moss);background:var(--moss-tint)}
+
+main{display:grid;gap:22px;min-width:0}
+
+/* graph */
+.graphwrap{overflow-x:auto;border:1px solid var(--rule);border-radius:4px;background:
+  linear-gradient(var(--rule) 1px,transparent 1px) 0 0/100% 32px,#fff;background-blend-mode:multiply}
+.graphwrap svg{display:block}
+.edge{fill:none;stroke:#7b8797;stroke-width:1.6}
+.node rect{fill:var(--field);stroke:var(--ink);stroke-width:1.5}
+.node.done rect{fill:var(--moss-tint);stroke:var(--moss)}
+.node.planned rect{fill:var(--teal-tint);stroke:var(--teal)}
+.node.blocked rect{fill:var(--rust-tint);stroke:var(--rust)}
+.node .code{font:700 13px var(--sans);fill:var(--ink)}
+.node .name{font:11px var(--sans);fill:var(--muted)}
+.node .tag{font:700 11px var(--sans);fill:var(--teal);text-anchor:end}
+.node.done .tag{fill:var(--moss)} .node.blocked .tag{fill:var(--rust)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:10px}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border:1.5px solid var(--ink);margin-right:6px;vertical-align:-1px;background:var(--field)}
+.legend .l-done::before{background:var(--moss-tint);border-color:var(--moss)}
+.legend .l-plan::before{background:var(--teal-tint);border-color:var(--teal)}
+.legend .l-block::before{background:var(--rust-tint);border-color:var(--rust)}
+
+/* table */
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--rule);vertical-align:middle}
+th{font-size:13px;color:var(--muted);font-weight:600}
+td .chip{display:inline-block;border:1px solid var(--rule);border-radius:3px;padding:0 6px;margin:1px 3px 1px 0;font-size:12px;background:var(--field)}
+td.actions{white-space:nowrap;text-align:right}
+
+/* plan */
+.order{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 16px}
+.order .chip{border:1px solid var(--teal);background:var(--teal-tint);padding:1px 8px;border-radius:3px;font-weight:600;font-size:13px}
+.order .sep{color:var(--muted)}
+.semesters{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.sem{background:var(--field);border:1px solid var(--rule);border-top:4px solid var(--teal);border-radius:3px;padding:10px 12px}
+.sem .meter{height:5px;background:var(--rule);border-radius:3px;margin:6px 0 8px;overflow:hidden}
+.sem .meter i{display:block;height:100%;background:var(--teal)}
+.sem ul{margin:0;padding-left:18px}
+.blocked-list{margin-top:14px;border-left:4px solid var(--rust);background:var(--rust-tint);padding:8px 12px}
+.history{margin:0;padding:0;list-style:none;font-size:13px;color:var(--muted)}
+.history li{padding:4px 0;border-bottom:1px dotted var(--rule)}
+
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--ink);border-radius:6px;padding:18px;max-width:380px;width:92%}
+dialog::backdrop{background:#16203388}
+
+@media(max-width:900px){.layout{grid-template-columns:1fr}.rail{position:static}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Course Prerequisite Planner</h1>
+  <p>Add your courses, mark what you have finished, and get a semester-by-semester order that respects every prerequisite.</p>
+  <p id="modeNote" class="note" aria-live="polite"></p>
+</header>
+
+<div class="layout">
+  <aside class="rail">
+    <section class="panel">
+      <h2>Add a course</h2>
+      <div class="stack">
+        <div class="two">
+          <div><label for="code">Course code</label><input id="code" type="text" placeholder="CS101" maxlength="15" autocomplete="off"></div>
+          <div><label for="credits">Credits</label><input id="credits" type="number" min="1" max="10" value="3"></div>
+        </div>
+        <div><label for="title">Course name</label><input id="title" type="text" placeholder="Intro to Programming" maxlength="63" autocomplete="off"></div>
+        <fieldset><legend>Prerequisites (select any)</legend><div id="preBox" class="checks"></div></fieldset>
+        <div class="btnrow"><button id="add">Add course</button></div>
+      </div>
+      <div id="addMsg" class="msg" aria-live="polite">Add a course, or load the sample catalogue.</div>
+      <div class="btnrow" style="margin-top:10px">
+        <button class="ghost small" id="sample">Load sample courses</button>
+        <button class="warn small" id="clear">Clear all</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>Make a plan</h2>
+      <p class="hint">Tick finished courses in the catalogue, then set how many credits you can take each semester.</p>
+      <label for="limit">Semester credit limit</label>
+      <input id="limit" type="number" min="1" max="60" value="6">
+      <div class="btnrow" style="margin-top:12px"><button id="plan">Generate study plan</button></div>
+    </section>
+
+    <section class="panel">
+      <h2>Saved plans</h2>
+      <ul id="history" class="history"><li>Plans you generate are saved here.</li></ul>
+    </section>
+  </aside>
+
+  <main>
+    <section class="panel">
+      <h2>Prerequisite graph</h2>
+      <p class="hint">Each arrow points from a course to the course that needs it. Courses further right can only start after everything on their left.</p>
+      <div id="graph" class="graphwrap"></div>
+      <div class="legend"><span>Not planned</span><span class="l-done">Completed</span><span class="l-plan">Planned (S = semester)</span><span class="l-block">Cannot be scheduled</span></div>
+    </section>
+
+    <section class="panel">
+      <h2>Study plan</h2>
+      <div id="planMsg" class="msg" aria-live="polite">Generate a plan to see the course order and semesters.</div>
+      <div id="planOut"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Course catalogue</h2>
+      <div class="tablewrap" id="catalogue"></div>
+    </section>
+  </main>
+</div>
+
+<dialog id="editDlg">
+  <h2 id="editTitle">Edit prerequisites</h2>
+  <div id="editBox" class="checks" style="max-height:220px"></div>
+  <div id="editMsg" class="msg" style="display:none"></div>
+  <div class="btnrow" style="margin-top:14px">
+    <button id="editSave">Save</button><button class="ghost" id="editCancel">Cancel</button>
+  </div>
+</dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let courses = [];
+let plan = null;          // last successful plan response
+let editing = null;       // course code open in the edit dialog
+
+let mode = 'server';      // 'server' = C backend + planner.db, 'local' = runs in the browser only
+
+/* ---------- browser-only engine (same rules as the C backend) ---------- */
+const store = {
+  mem: {},
+  get(k) { try { const v = localStorage.getItem(k); return v === null ? this.mem[k] : v; } catch (e) { return this.mem[k]; } },
+  set(k, v) { this.mem[k] = v; try { localStorage.setItem(k, v); } catch (e) {} }
+};
+let LDB = { courses: [], plans: [], nextId: 1 };
+function ldbLoad() {
+  try { LDB = JSON.parse(store.get('course-planner-db') || 'null'); } catch (e) { LDB = null; }
+  if (!LDB || !Array.isArray(LDB.courses)) LDB = { courses: [], plans: [], nextId: 1 };
+}
+function ldbSave() { store.set('course-planner-db', JSON.stringify(LDB)); }
+function normCode(c) { c = String(c || '').trim().toUpperCase(); return /^[A-Z0-9_-]{1,15}$/.test(c) ? c : null; }
+function hasCycle(cs) {
+  const indeg = {}, kids = {};
+  cs.forEach(c => { indeg[c.code] = 0; kids[c.code] = []; });
+  cs.forEach(c => c.pre.forEach(p => { indeg[c.code]++; kids[p].push(c.code); }));
+  const q = cs.filter(c => indeg[c.code] === 0).map(c => c.code);
+  for (let h = 0; h < q.length; h++) for (const v of kids[q[h]]) if (--indeg[v] === 0) q.push(v);
+  return q.length !== cs.length;
+}
+function makePlan(limit) {
+  const cs = LDB.courses, active = cs.filter(c => !c.completed), act = new Set(active.map(c => c.code));
+  const idx = new Map(cs.map((c, i) => [c.code, i]));
+  const indeg = {}, kids = {};
+  active.forEach(c => { indeg[c.code] = 0; kids[c.code] = []; });
+  active.forEach(c => c.pre.forEach(p => { if (act.has(p)) { indeg[c.code]++; kids[p].push(c.code); } }));
+  const order = active.filter(c => indeg[c.code] === 0).map(c => c.code);          // Kahn's algorithm
+  for (let h = 0; h < order.length; h++) for (const v of kids[order[h]]) if (--indeg[v] === 0) order.push(v);
+  if (order.length !== active.length)
+    throw new Error('Circular prerequisite detected among: ' + active.filter(c => indeg[c.code] > 0).map(c => c.code).join(', '));
+  const height = {};
+  for (let i = order.length - 1; i >= 0; i--) { const u = order[i]; height[u] = 0; for (const v of kids[u]) height[u] = Math.max(height[u], height[v] + 1); }
+  const sem = {}, semesters = [];
+  let cur = 0, scheduled = 0;
+  while (scheduled < active.length) {
+    cur++;
+    const elig = active.filter(c => !sem[c.code] && c.pre.every(p => !act.has(p) || (sem[p] && sem[p] < cur)));
+    elig.sort((a, b) => height[b.code] - height[a.code] || idx.get(a.code) - idx.get(b.code));
+    let used = 0, placed = 0;
+    for (const c of elig) if (used + c.credits <= limit) { sem[c.code] = cur; used += c.credits; placed++; }
+    if (!placed) { cur--; break; }
+    semesters.push({ number: cur, credits: used, courses: order.filter(x => sem[x] === cur) });
+    scheduled += placed;
+  }
+  const blocked = active.filter(c => !sem[c.code]).map(c => ({
+    code: c.code,
+    reason: c.credits > limit ? `Needs ${c.credits} credits, which is more than the ${limit}-credit limit.` : 'Waiting on a prerequisite that cannot be scheduled.'
+  }));
+  LDB.plans.push({ id: LDB.nextId++, limit, semesters: semesters.length, courses: order.length - blocked.length, createdAt: new Date().toISOString().slice(0, 16).replace('T', ' ') });
+  if (LDB.plans.length > 50) LDB.plans.shift();
+  ldbSave();
+  return { ok: true, limit, order, semesters, blocked, completedCount: cs.filter(c => c.completed).length, remaining: order.length };
+}
+async function localApi(path, method, body) {
+  const cs = LDB.courses;
+  const bad = m => { throw new Error(m); };
+  let m;
+  if (path === '/courses' && method === 'GET') return { courses: JSON.parse(JSON.stringify(cs)) };
+  if (path === '/courses' && method === 'POST') {
+    const code = normCode(body.code), title = String(body.title || '').trim(), credits = Number(body.credits);
+    if (!code) bad("Course code must be 1-15 letters, digits, '-' or '_'.");
+    if (!title || title.length > 63) bad('Course name must be 1-63 characters.');
+    if (!Number.isInteger(credits) || credits < 1 || credits > 10) bad('Credits must be between 1 and 10.');
+    if (cs.some(c => c.code === code)) bad('That course code already exists.');
+    const pre = [...new Set((body.pre || []).map(normCode))];
+    for (const p of pre) { if (!p || p === code || !cs.some(c => c.code === p)) bad('Unknown prerequisite course.'); }
+    cs.push({ code, title, credits, completed: false, pre }); ldbSave(); return { ok: true };
+  }
+  if ((m = path.match(/^\/courses\/([^/]+)$/)) && method === 'DELETE') {
+    const code = decodeURIComponent(m[1]);
+    if (!cs.some(c => c.code === code)) bad('Course not found.');
+    LDB.courses = cs.filter(c => c.code !== code); LDB.courses.forEach(c => { c.pre = c.pre.filter(p => p !== code); });
+    ldbSave(); return { ok: true };
+  }
+  if ((m = path.match(/^\/courses\/([^/]+)\/completed$/)) && method === 'PUT') {
+    const c = cs.find(x => x.code === decodeURIComponent(m[1])); if (!c) bad('Course not found.');
+    c.completed = !!body.completed; ldbSave(); return { ok: true };
+  }
+  if ((m = path.match(/^\/courses\/([^/]+)\/prereqs$/)) && method === 'PUT') {
+    const code = decodeURIComponent(m[1]), c = cs.find(x => x.code === code); if (!c) bad('Course not found.');
+    const pre = [...new Set((body.pre || []).map(normCode))];
+    for (const p of pre) { if (!p || p === code || !cs.some(x => x.code === p)) bad('Unknown prerequisite course.'); }
+    const trial = cs.map(x => ({ code: x.code, pre: x.code === code ? pre : x.pre }));
+    if (hasCycle(trial)) bad('That change would create a circular prerequisite, so it was not saved.');
+    c.pre = pre; ldbSave(); return { ok: true };
+  }
+  if (path === '/sample' && method === 'POST') {
+    const row = (code, title, credits, pre) => ({ code, title, credits, completed: false, pre });
+    LDB.courses = [row('CS101', 'Intro to Programming', 3, []), row('MA101', 'Discrete Mathematics', 3, []),
+      row('CS201', 'Data Structures', 3, ['CS101']), row('CS202', 'Database Systems', 3, ['CS101']),
+      row('CS301', 'Algorithms', 4, ['CS201', 'MA101']), row('CS302', 'Web Engineering', 3, ['CS202']),
+      row('CS401', 'AI Fundamentals', 3, ['CS301'])];
+    LDB.plans = []; ldbSave(); return { ok: true };
+  }
+  if (path === '/clear' && method === 'POST') { LDB.courses = []; LDB.plans = []; ldbSave(); return { ok: true }; }
+  if (path === '/plan' && method === 'POST') {
+    const limit = Number(body.limit);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 60) bad('Enter a semester credit limit between 1 and 60.');
+    if (!cs.length) bad('Add courses first.');
+    return makePlan(limit);
+  }
+  if (path === '/plans' && method === 'GET') return { plans: LDB.plans.slice(-5).reverse() };
+  bad('Unknown endpoint.');
+}
+
+/* ---------- talking to the C backend ---------- */
+async function detectMode() {
+  if (location.protocol === 'http:' || location.protocol === 'https:') {
+    try {
+      const r = await fetch('/api/courses'), j = await r.json();
+      if (r.ok && Array.isArray(j.courses)) { mode = 'server'; }
+      else throw new Error('no backend');
+    } catch (e) { mode = 'local'; }
+  } else mode = 'local';
+  if (mode === 'local') ldbLoad();
+  $('modeNote').textContent = mode === 'server'
+    ? 'Connected to the C backend. Your data is saved in the planner.db file.'
+    : 'Running in the browser without the C server, so your data is saved in this browser only. To use the C backend and its database file, start ./planner and open http://localhost:8080.';
+}
+async function api(path, method = 'GET', body) {
+  if (mode === 'local') return localApi(path, method, body === undefined ? {} : JSON.parse(JSON.stringify(body)));
+  let res;
+  try {
+    res = await fetch('/api' + path, {
+      method, headers: {'Content-Type': 'application/json'},
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+  } catch (e) { throw new Error('Cannot reach the server. Is ./planner still running?'); }
+  let data = {};
+  try { data = await res.json(); } catch (e) {}
+  if (!res.ok) throw new Error(data.error || 'Request failed (' + res.status + ')');
+  return data;
+}
+function say(el, text, kind) { el.textContent = text; el.className = 'msg' + (kind ? ' ' + kind : ''); }
+
+/* ---------- loading ---------- */
+async function refresh() {
+  const d = await api('/courses');
+  courses = d.courses;
+  if (plan && courses.length === 0) plan = null;
+  render();
+  loadHistory();
+}
+async function loadHistory() {
+  try {
+    const d = await api('/plans');
+    $('history').innerHTML = d.plans.length
+      ? d.plans.map(p => `<li>#${p.id} · ${p.courses} courses in ${p.semesters} semesters (limit ${p.limit} credits)</li>`).join('')
+      : '<li>Plans you generate are saved here.</li>';
+  } catch (e) {}
+}
+
+/* ---------- rendering ---------- */
+function render() { renderPreBox(); renderCatalogue(); renderGraph(); renderPlan(); }
+
+function renderPreBox() {
+  const keep = new Set([...document.querySelectorAll('#preBox input:checked')].map(x => x.value));
+  $('preBox').innerHTML = courses.length
+    ? courses.map(c => `<label><input type="checkbox" value="${esc(c.code)}" ${keep.has(c.code) ? 'checked' : ''}> ${esc(c.code)} · ${esc(c.title)}</label>`).join('')
+    : '<div class="none">No courses yet, so this course has no prerequisites.</div>';
+}
+
+function renderCatalogue() {
+  if (!courses.length) { $('catalogue').innerHTML = '<p class="hint">Your catalogue is empty. Add a course, or load the sample courses.</p>'; return; }
+  $('catalogue').innerHTML = `<table><thead><tr><th>Done</th><th>Course</th><th>Credits</th><th>Prerequisites</th><th></th></tr></thead><tbody>` +
+    courses.map(c => `<tr>
+      <td><input type="checkbox" data-done="${esc(c.code)}" ${c.completed ? 'checked' : ''} aria-label="${esc(c.code)} completed"></td>
+      <td><strong>${esc(c.code)}</strong><br>${esc(c.title)}</td>
+      <td>${c.credits}</td>
+      <td>${c.pre.length ? c.pre.map(p => `<span class="chip">${esc(p)}</span>`).join('') : '<span class="none">None</span>'}</td>
+      <td class="actions"><button class="ghost small" data-edit="${esc(c.code)}">Edit prerequisites</button> <button class="warn small" data-del="${esc(c.code)}">Remove</button></td>
+    </tr>`).join('') + '</tbody></table>';
+}
+
+/* layered graph: column = longest chain of prerequisites leading to the course */
+function renderGraph() {
+  if (!courses.length) { $('graph').innerHTML = '<p class="hint" style="padding:14px">The graph appears here once you add courses.</p>'; return; }
+  const W = 156, H = 48, GX = 64, GY = 18, PAD = 18;
+  const level = {}; courses.forEach(c => level[c.code] = 0);
+  for (let pass = 0; pass <= courses.length; pass++) {
+    let changed = false;
+    for (const c of courses) for (const p of c.pre) if (level[p] + 1 > level[c.code]) { level[c.code] = level[p] + 1; changed = true; }
+    if (!changed) break;
+  }
+  const cols = [];
+  courses.forEach(c => { (cols[level[c.code]] = cols[level[c.code]] || []).push(c); });
+  const row = {};
+  cols.forEach((list, li) => {
+    if (!list) return;
+    if (li > 0) {   // order by the average row of the prerequisites to reduce crossings
+      const score = c => c.pre.length ? c.pre.reduce((a, p) => a + (row[p] ?? 0), 0) / c.pre.length : 0;
+      list.sort((a, b) => score(a) - score(b));
+    }
+    list.forEach((c, i) => row[c.code] = i);
+  });
+  const nCols = cols.length, nRows = Math.max(...cols.map(l => l ? l.length : 0));
+  const width = PAD * 2 + nCols * W + (nCols - 1) * GX, height = PAD * 2 + nRows * H + (nRows - 1) * GY;
+  const pos = {};
+  courses.forEach(c => pos[c.code] = { x: PAD + level[c.code] * (W + GX), y: PAD + row[c.code] * (H + GY) });
+
+  const blocked = new Set(plan ? plan.blocked.map(b => b.code) : []);
+  const semOf = {};
+  if (plan) plan.semesters.forEach(s => s.courses.forEach(code => semOf[code] = s.number));
+
+  let edges = '', nodes = '';
+  for (const c of courses) for (const p of c.pre) {
+    const a = pos[p], b = pos[c.code], x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2, dx = Math.max(28, (x2 - x1) / 2);
+    edges += `<path class="edge" d="M${x1} ${y1} C${x1 + dx} ${y1} ${x2 - dx} ${y2} ${x2 - 6} ${y2}" marker-end="url(#arrow)"/>`;
+  }
+  for (const c of courses) {
+    const p = pos[c.code];
+    const cls = c.completed ? 'done' : blocked.has(c.code) ? 'blocked' : semOf[c.code] ? 'planned' : '';
+    const tag = c.completed ? 'Done' : blocked.has(c.code) ? 'Blocked' : semOf[c.code] ? 'S' + semOf[c.code] : '';
+    const name = c.title.length > 22 ? c.title.slice(0, 21) + '…' : c.title;
+    nodes += `<g class="node ${cls}" transform="translate(${p.x} ${p.y})"><title>${esc(c.code)} · ${esc(c.title)} · ${c.credits} credits</title>
+      <rect width="${W}" height="${H}" rx="4"/><text class="code" x="10" y="20">${esc(c.code)}</text>
+      <text class="tag" x="${W - 10}" y="20">${tag}</text><text class="name" x="10" y="37">${esc(name)}</text></g>`;
+  }
+  $('graph').innerHTML = `<svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="Prerequisite graph">
+    <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7b8797"/></marker></defs>${edges}${nodes}</svg>`;
+}
+
+function renderPlan() {
+  if (!plan) { $('planOut').innerHTML = ''; return; }
+  const limit = plan.limit;
+  $('planOut').innerHTML =
+    `<h3>Course order</h3><div class="order">${plan.order.length
+      ? plan.order.map(c => `<span class="chip">${esc(c)}</span>`).join('<span class="sep">then</span>')
+      : '<span>Every course is already completed.</span>'}</div>` +
+    `<div class="semesters">${plan.semesters.map(s => `<div class="sem"><h3>Semester ${s.number}</h3>
+      <div class="meter"><i style="width:${Math.min(100, s.credits / limit * 100)}%"></i></div>
+      <div class="hint" style="margin:0 0 6px">${s.credits} of ${limit} credits</div>
+      <ul>${s.courses.map(code => { const c = courses.find(x => x.code === code); return `<li>${esc(code)}${c ? ' · ' + esc(c.title) : ''}</li>`; }).join('')}</ul></div>`).join('')}</div>` +
+    (plan.blocked.length ? `<div class="blocked-list"><h3>These courses could not be scheduled</h3><ul>${plan.blocked.map(b => `<li><strong>${esc(b.code)}</strong>: ${esc(b.reason)}</li>`).join('')}</ul>Raise the credit limit or change the prerequisites, then plan again.</div>` : '');
+}
+
+/* ---------- actions ---------- */
+$('add').onclick = async () => {
+  const body = {
+    code: $('code').value.trim(), title: $('title').value.trim(), credits: parseInt($('credits').value, 10),
+    pre: [...document.querySelectorAll('#preBox input:checked')].map(x => x.value)
+  };
+  if (!body.code || !body.title || !(body.credits >= 1)) { say($('addMsg'), 'Enter a course code, a course name and the credits.', 'err'); return; }
+  try {
+    await api('/courses', 'POST', body);
+    say($('addMsg'), body.code.toUpperCase() + ' added.', 'ok');
+    $('code').value = ''; $('title').value = ''; plan = null;
+    await refresh(); $('code').focus();
+  } catch (e) { say($('addMsg'), e.message, 'err'); }
+};
+$('sample').onclick = async () => {
+  try { await api('/sample', 'POST'); plan = null; say($('addMsg'), 'Sample courses loaded. Tick finished courses, then generate a plan.', 'ok'); say($('planMsg'), 'Generate a plan to see the course order and semesters.'); await refresh(); }
+  catch (e) { say($('addMsg'), e.message, 'err'); }
+};
+let clearArmed = false;
+$('clear').onclick = async () => {
+  if (!clearArmed) {
+    clearArmed = true; $('clear').textContent = 'Click again to confirm';
+    setTimeout(() => { clearArmed = false; $('clear').textContent = 'Clear all'; }, 4000); return;
+  }
+  clearArmed = false; $('clear').textContent = 'Clear all';
+  try { await api('/clear', 'POST'); plan = null; say($('addMsg'), 'Catalogue cleared.', 'ok'); say($('planMsg'), 'Generate a plan to see the course order and semesters.'); await refresh(); }
+  catch (e) { say($('addMsg'), e.message, 'err'); }
+};
+$('plan').onclick = async () => {
+  const limit = parseInt($('limit').value, 10);
+  if (!(limit >= 1)) { say($('planMsg'), 'Enter a semester credit limit of at least 1.', 'err'); return; }
+  try {
+    plan = await api('/plan', 'POST', { limit });
+    const n = plan.semesters.length;
+    say($('planMsg'), plan.remaining === 0
+      ? 'Nothing left to take: every course is marked completed.'
+      : `Plan ready: ${plan.remaining - plan.blocked.length} course(s) across ${n} semester(s). ${plan.completedCount} already completed.`, plan.blocked.length ? '' : 'ok');
+    render(); loadHistory();
+  } catch (e) { plan = null; say($('planMsg'), e.message, 'err'); render(); }
+};
+
+/* catalogue buttons (event delegation) */
+$('catalogue').addEventListener('click', async ev => {
+  const del = ev.target.closest('[data-del]'), edit = ev.target.closest('[data-edit]');
+  try {
+    if (del) {
+      const code = del.dataset.del;
+      await api('/courses/' + encodeURIComponent(code), 'DELETE'); plan = null; await refresh();
+    } else if (edit) openEdit(edit.dataset.edit);
+  } catch (e) { say($('planMsg'), e.message, 'err'); }
+});
+$('catalogue').addEventListener('change', async ev => {
+  const box = ev.target.closest('[data-done]');
+  if (!box) return;
+  try { await api('/courses/' + encodeURIComponent(box.dataset.done) + '/completed', 'PUT', { completed: box.checked }); plan = null; say($('planMsg'), 'Completed courses changed. Generate the plan again.'); await refresh(); }
+  catch (e) { say($('planMsg'), e.message, 'err'); box.checked = !box.checked; }
+});
+
+/* edit-prerequisites dialog */
+function openEdit(code) {
+  const c = courses.find(x => x.code === code);
+  if (!c) return;
+  editing = code;
+  $('editTitle').textContent = 'Prerequisites for ' + code;
+  const others = courses.filter(x => x.code !== code);
+  $('editBox').innerHTML = others.length
+    ? others.map(x => `<label><input type="checkbox" value="${esc(x.code)}" ${c.pre.includes(x.code) ? 'checked' : ''}> ${esc(x.code)} · ${esc(x.title)}</label>`).join('')
+    : '<div class="none">There are no other courses to choose from.</div>';
+  $('editMsg').style.display = 'none';
+  $('editDlg').showModal();
+}
+$('editCancel').onclick = () => $('editDlg').close();
+$('editSave').onclick = async () => {
+  const pre = [...document.querySelectorAll('#editBox input:checked')].map(x => x.value);
+  try {
+    await api('/courses/' + encodeURIComponent(editing) + '/prereqs', 'PUT', { pre });
+    $('editDlg').close(); plan = null; say($('planMsg'), 'Prerequisites updated. Generate the plan again.'); await refresh();
+  } catch (e) { const m = $('editMsg'); m.style.display = 'block'; say(m, e.message, 'err'); m.style.display = 'block'; }
+};
+
+detectMode().then(refresh).catch(e => say($('addMsg'), e.message, 'err'));
+</script>
+</body>
+</html>
